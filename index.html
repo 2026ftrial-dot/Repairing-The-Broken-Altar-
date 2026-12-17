@@ -1,1 +1,269 @@
 
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#172b24">
+<title>Repairing The Broken Altar</title>
+<link rel="manifest" href="manifest.json">
+<style>
+:root{--green:#172b24;--gold:#c69b51;--paper:#f7f5ef;--white:#fff;--muted:#777}
+*{box-sizing:border-box}
+body{margin:0;background:var(--paper);color:#252923;font-family:Arial,sans-serif}
+header{background:var(--green);color:white;padding:28px 18px;text-align:center}
+header h1{font-family:Georgia,serif;font-size:27px;margin:5px 0 10px}
+header p{color:#e7dfcf;margin:5px}
+.container{max-width:950px;margin:auto;padding:18px}
+.card{background:white;border-radius:13px;padding:17px;margin:14px 0;box-shadow:0 2px 12px #0000000b}
+h2{font-family:Georgia,serif;color:var(--green);font-size:21px;margin-top:0}
+.stats{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
+.stat{background:#f4f1e9;padding:14px 8px;border-radius:10px;text-align:center}
+.stat strong{display:block;font-size:25px;color:var(--green)}
+.stat span{font-size:12px;color:var(--muted)}
+.progress{height:12px;background:#e9e6dd;border-radius:20px;overflow:hidden;margin:12px 0}
+#progressBar{height:100%;width:0;background:var(--gold);transition:width .3s}
+input,textarea,select,button{font:inherit}
+input,textarea,select{width:100%;padding:11px;border:1px solid #ddd;border-radius:8px;background:white}
+textarea{min-height:75px;resize:vertical}
+button{border:0;border-radius:8px;padding:11px 14px;background:var(--green);color:white;cursor:pointer}
+button.secondary{background:#eae7df;color:#26352d}
+button.danger{background:#a43c36}
+.actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
+.day{border:1px solid #e8e5dc;border-radius:10px;padding:14px;margin:10px 0;background:#fff}
+.daytop{display:flex;justify-content:space-between;gap:10px;align-items:center}
+.daytop strong{color:var(--green)}
+.daytop label{display:flex;align-items:center;gap:7px;font-size:14px}
+.daytop input{width:20px;height:20px}
+.day small{color:var(--muted)}
+.day textarea{margin-top:10px}
+.filters{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+#authStatus{font-size:13px;color:var(--muted);margin-top:8px}
+footer{text-align:center;padding:25px;color:var(--muted);font-size:12px}
+@media(max-width:520px){.stats{gap:6px}.stat strong{font-size:21px}.container{padding:12px}.filters{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<header>
+<p>100 DAYS OF SPIRITUAL RESTORATION</p>
+<h1>Repairing The Broken Altar</h1>
+<p>Rebuild. Restore. Reignite.</p>
+<p>December 17, 2026 – March 26, 2027</p>
+</header>
+
+<main class="container">
+<section class="card">
+<h2>Your Journey</h2>
+<div class="stats">
+<div class="stat"><strong id="completed">0</strong><span>Days completed</span></div>
+<div class="stat"><strong id="remaining">100</strong><span>Days remaining</span></div>
+<div class="stat"><strong id="percentage">0%</strong><span>Progress</span></div>
+</div>
+<div class="progress"><div id="progressBar"></div></div>
+<p id="progressMessage">Your journey begins with one faithful step.</p>
+</section>
+
+<section class="card">
+<h2>Account & Cloud Sync</h2>
+<p>Sign in with your email to synchronize your progress across devices. Your entries are also saved on this device.</p>
+<input id="email" type="email" placeholder="Your email address">
+<input id="password" type="password" placeholder="Password" style="margin-top:8px">
+<div class="actions">
+<button onclick="signUp()">Create account</button>
+<button onclick="signIn()">Sign in</button>
+<button class="secondary" onclick="signOut()">Sign out</button>
+<button class="secondary" onclick="syncNow()">Sync now</button>
+</div>
+<p id="authStatus">Not signed in. Local saving is available.</p>
+</section>
+
+<section class="card">
+<h2>Find Your Day</h2>
+<div class="filters">
+<input id="search" placeholder="Search days or reflections..." oninput="render()">
+<select id="filter" onchange="render()">
+<option value="all">All days</option>
+<option value="completed">Completed</option>
+<option value="pending">Not completed</option>
+</select>
+</div>
+</section>
+
+<section class="card">
+<h2>100-Day Calendar</h2>
+<div id="calendar"></div>
+</section>
+
+<section class="card">
+<h2>Backup & Export</h2>
+<p>Keep a copy of your journey records.</p>
+<div class="actions">
+<button onclick="exportCSV()">Export CSV</button>
+<button onclick="exportJSON()">Export JSON</button>
+<button class="secondary" onclick="window.print()">Print / Save PDF</button>
+<button class="danger" onclick="resetAll()">Reset journey</button>
+</div>
+</section>
+
+<footer>REPAIRING THE BROKEN ALTAR · 100 DAYS OF RESTORATION</footer>
+</main>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script>
+const SUPABASE_URL = "https://xmtasqhbnazueymvbphf.supabase.co";
+const SUPABASE_KEY = "sb_publishable_9fl3Khc8fPtlgBRoBhu30g_qlTc0bEg";
+const DB_KEY = "repairing_broken_altar_entries_v1";
+
+const client = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+let entries = JSON.parse(localStorage.getItem(DB_KEY) || "{}");
+let currentUser = null;
+let syncing = false;
+
+function dateForDay(n){
+  const d = new Date(Date.UTC(2026,11,17+n-1));
+  return d.toLocaleDateString("en-US",{month:"short",day:"numeric",year:"numeric",timeZone:"UTC"});
+}
+function saveLocal(){
+  localStorage.setItem(DB_KEY,JSON.stringify(entries));
+  render();
+}
+function updateEntry(n,field,value){
+  const old=entries[n]||{completed:false,notes:"",updated_at:""};
+  entries[n]={...old,[field]:value,updated_at:new Date().toISOString()};
+  saveLocal();
+  if(currentUser && navigator.onLine) syncNow();
+}
+function render(){
+  const values=Object.values(entries);
+  const done=values.filter(x=>x.completed).length;
+  document.getElementById("completed").textContent=done;
+  document.getElementById("remaining").textContent=100-done;
+  document.getElementById("percentage").textContent=done+"%";
+  document.getElementById("progressBar").style.width=done+"%";
+  document.getElementById("progressMessage").textContent=
+    done===100?"You have completed your 100-day journey!":
+    done===0?"Your journey begins with one faithful step.":
+    "Keep going. You have completed "+done+" of 100 days.";
+
+  const query=document.getElementById("search").value.toLowerCase();
+  const filter=document.getElementById("filter").value;
+  let html="";
+  for(let n=1;n<=100;n++){
+    const e=entries[n]||{completed:false,notes:""};
+    const text=("day "+n+" "+dateForDay(n)+" "+e.notes).toLowerCase();
+    if(!text.includes(query)) continue;
+    if(filter==="completed"&&!e.completed) continue;
+    if(filter==="pending"&&e.completed) continue;
+    html+=`<article class="day">
+      <div class="daytop">
+        <div><strong>Day ${n}</strong><br><small>${dateForDay(n)}</small></div>
+        <label><input type="checkbox" ${e.completed?"checked":""}
+        onchange="updateEntry(${n},'completed',this.checked)"> Completed</label>
+      </div>
+      <textarea placeholder="Write your reflection, prayer, or daily notes..."
+      onchange="updateEntry(${n},'notes',this.value)">${escapeHTML(e.notes||"")}</textarea>
+    </article>`;
+  }
+  document.getElementById("calendar").innerHTML=html||"<p>No matching days found.</p>";
+}
+function escapeHTML(s){
+  return String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+}
+function status(message){
+  document.getElementById("authStatus").textContent=message;
+}
+async function signUp(){
+  const email=document.getElementById("email").value.trim();
+  const password=document.getElementById("password").value;
+  if(!email||password.length<6){alert("Enter your email and a password of at least 6 characters.");return;}
+  const {error}=await client.auth.signUp({email,password});
+  status(error?error.message:"Account request sent. Check your email to confirm your account.");
+}
+async function signIn(){
+  const email=document.getElementById("email").value.trim();
+  const password=document.getElementById("password").value;
+  const {data,error}=await client.auth.signInWithPassword({email,password});
+  if(error){status(error.message);return;}
+  currentUser=data.user;
+  status("Signed in. Synchronizing your entries...");
+  await syncNow();
+}
+async function signOut(){
+  await client.auth.signOut();
+  currentUser=null;
+  status("Signed out. Your local entries remain on this device.");
+}
+async function syncNow(){
+  if(!currentUser||!navigator.onLine||syncing)return;
+  syncing=true;
+  status("Synchronizing...");
+  try{
+    const {data:remote,error}=await client.from("altar_day_entries")
+      .select("day_number,completed,notes,updated_at")
+      .eq("user_id",currentUser.id);
+    if(error)throw error;
+    for(const row of remote||[]){
+      const n=row.day_number;
+      const local=entries[n];
+      if(!local || new Date(row.updated_at)>new Date(local.updated_at||0)){
+        entries[n]={completed:row.completed,notes:row.notes||"",updated_at:row.updated_at};
+      }
+    }
+    const rows=Object.entries(entries).map(([n,e])=>({
+      user_id:currentUser.id,
+      day_number:Number(n),
+      completed:!!e.completed,
+      notes:e.notes||"",
+      updated_at:e.updated_at||new Date().toISOString()
+    }));
+    if(rows.length){
+      const {error:upsertError}=await client.from("altar_day_entries")
+        .upsert(rows,{onConflict:"user_id,day_number"});
+      if(upsertError)throw upsertError;
+    }
+    localStorage.setItem(DB_KEY,JSON.stringify(entries));
+    render();
+    status("Synced successfully. Your progress is up to date.");
+  }catch(err){
+    status("Sync issue: "+err.message+". Your local entries are safe on this device.");
+  }finally{syncing=false;}
+}
+client.auth.getSession().then(({data})=>{
+  currentUser=data.session?.user||null;
+  if(currentUser){status("Signed in. Preparing synchronization...");syncNow();}
+});
+client.auth.onAuthStateChange((_event,session)=>{
+  currentUser=session?.user||null;
+  if(currentUser)syncNow();
+  else status("Not signed in. Local saving is available.");
+});
+window.addEventListener("online",syncNow);
+
+function download(name,content,type){
+  const blob=new Blob([content],{type});
+  const url=URL.createObjectURL(blob);
+  const a=document.createElement("a");
+  a.href=url;a.download=name;a.click();
+  URL.revokeObjectURL(url);
+}
+function exportJSON(){
+  download("altar-journey-backup.json",JSON.stringify(entries,null,2),"application/json");
+}
+function exportCSV(){
+  let csv="Day,Date,Completed,Notes\n";
+  for(let n=1;n<=100;n++){
+    const e=entries[n]||{completed:false,notes:""};
+    csv+=[n,dateForDay(n),e.completed?"Yes":"No",e.notes||""]
+      .map(v=>'"'+String(v).replace(/"/g,'""')+'"').join(",")+"\n";
+  }
+  download("altar-journey.csv",csv,"text/csv");
+}
+function resetAll(){
+  if(!confirm("Are you sure? This will clear this device's saved entries. Cloud records will not be deleted."))return;
+  entries={};saveLocal();
+}
+render();
+</script>
+</body>
+  </html>
+
